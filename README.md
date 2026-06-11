@@ -71,23 +71,34 @@ happen inside Figma.
 
 1. Pick a **Scope** — the whole **Current page** or just your **Selection** —
    and a **PNG** export scale (1× / 2× / 3×), then click **Scan**.
-2. Filter with the **Images / SVGs / Icons** chips (each shows a live count);
+2. Assets **stream into the grid as they export**; the same button turns into
+   **Cancel** while a scan runs (huge pages show live "layers examined"
+   progress during classification, and cancel works there too).
+3. Filter with the **Images / SVGs / Icons** chips (each shows a live count);
    pick with the checkboxes (or **All / None**).
-3. **Merge dupes** (default on) collapses byte-identical assets into one file —
+4. **Merge dupes** (default on) collapses byte-identical assets into one file —
    merged cards show a **×N** badge, and the footer totals the selected size.
-4. Click a thumbnail to reveal that node on the canvas.
-5. **Export ZIP** downloads `assets.zip` organized into `images/`, `svgs/`
+5. Click a thumbnail to reveal that node on the canvas.
+6. **Export ZIP** downloads `assets.zip` organized into `images/`, `svgs/`
    and `icons/` folders.
 
 Detection walks from each scanned root and picks an "export unit" per branch:
-nodes with a visible image fill export as **PNG** at the chosen scale
-(containers with children are treated as having a *background* image and
-descended into); pure-vector nodes and all-vector containers export as
-**SVG**; vector units ≤ 64 px on their longest side are tagged **icon**.
+nodes with a visible image fill export as **PNG** at the chosen scale.
+Containers with children are treated as having a *background* image — the
+**original image bytes** are exported as their own `<name> bg` asset in their
+real format (`jpg`/`png`/`gif`/`webp`), and the scanner keeps descending into
+the children. Pure-vector nodes and all-vector containers export as **SVG**;
+vector units ≤ 64 px on their longest side are tagged **icon**.
 **Sections and component sets are never exported whole** — the scanner
 descends into them, so an icon set yields one file per variant. Overlapping
 selection roots (a parent and its child both selected) are de-duplicated.
-Tune `ICON_MAX` in `src/exporter.ts`.
+Nodes that refuse to export (zero-size lines, deleted images) are skipped and
+counted — the final status says how many. Tune `ICON_MAX` and
+`EXPORT_CONCURRENCY` (parallel exports, default 4) in `src/exporter.ts`.
+
+Classification is memoised (one pass per node, not one per ancestor) and
+yields to the event loop, so even a 100k-node page scans with live progress
+and stays cancellable; typical pages classify in a second or two.
 
 ## Remembered between sessions
 
@@ -116,8 +127,9 @@ pnpm build && pnpm test
 ```
 
 The offline tests always run (no network): asset classification incl.
-sections + component-set variants, selection scope + de-dup + scale
-pass-through, the import/scan busy guard, and the settings + recents
+sections + component-set variants + background-image originals, selection
+scope + de-dup + scale pass-through, skipped-asset counting, cancelling a
+running scan, the import/scan busy guard, and the settings + recents
 round-trip. Web Import tests run when the helper backend is reachable on
 `:4100` and are skipped with a note otherwise.
 `node test/harness.mjs --crawl <url> [limit]` exercises the batch path.

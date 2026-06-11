@@ -51,8 +51,12 @@ function baseNode(type) {
     appendChild(c) { this.children.push(c); },
     remove() {},
     // Asset Export path: deterministic, per-node-unique bytes per format.
+    // Zero-area nodes fail like the real API does.
     async exportAsync(opts) {
       exportCalls.push({ id: this.id, opts });
+      if (!(this.width > 0) || !(this.height > 0)) {
+        throw new Error("cannot export node with zero area");
+      }
       if (opts && opts.format === "SVG") {
         return new TextEncoder().encode(`<svg id="${this.id}"/>`);
       }
@@ -63,6 +67,12 @@ function baseNode(type) {
   nodeRegistry.set(node.id, node);
   return node;
 }
+
+// Original bytes for image fills, addressable by hash (getImageByHash).
+const imageBytesByHash = new Map([
+  // a fake JPEG: magic bytes + filler
+  ["bg-hero", new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5])],
+]);
 
 const AVAILABLE_FONTS = new Set(["Inter|Regular", "Inter|Bold", "Inter|Medium", "Inter|Semi Bold"]);
 
@@ -156,6 +166,10 @@ globalThis.figma = {
     return node;
   },
   base64Decode(s) { return new Uint8Array(Buffer.from(s, "base64")); },
+  getImageByHash(h) {
+    const bytes = imageBytesByHash.get(h);
+    return bytes ? { hash: h, async getBytesAsync() { return bytes; } } : null;
+  },
   loadFontAsync(f) {
     const key = f.family + "|" + f.style;
     if (AVAILABLE_FONTS.has(key)) { stats.fontLoads.add(key); return Promise.resolve(); }
@@ -196,14 +210,15 @@ function resetStats() {
 
 // Mock page used by the export tests; rebuilt fresh per call.
 function buildMockPage() {
-  // A hero with a background-image fill plus children (descended into, not
-  // exported whole), a standalone photo, an icon-sized vector, a SECTION
-  // wrapping an all-vector logo frame, a COMPONENT_SET with two icon variants,
-  // a text node and a hidden node.
+  // A hero with a background-image fill plus children (bg exported as the
+  // ORIGINAL image bytes, then descended into), a standalone photo, an
+  // icon-sized vector, a SECTION wrapping an all-vector logo frame, a
+  // COMPONENT_SET with two icon variants, a zero-height line (skipped with a
+  // count), a text node and a hidden node.
   const hero = baseNode("FRAME");
   hero.name = "Hero";
   hero.resize(1440, 600);
-  hero.fills = [{ type: "IMAGE", visible: true }];
+  hero.fills = [{ type: "IMAGE", visible: true, imageHash: "bg-hero" }];
 
   const photo = baseNode("RECTANGLE");
   photo.name = "team photo";
@@ -263,36 +278,62 @@ function buildMockPage() {
   ghost.visible = false;
   ghost.fills = [{ type: "IMAGE", visible: true }];
 
-  figma.currentPage.children = [hero, icon, section, iconSet, looseText, ghost];
-  return { hero, photo, icon, logo, variantA, variantB };
+  // Zero-area vector (a divider line) — export fails, must be counted.
+  const divider = baseNode("LINE");
+  divider.name = "divider";
+  divider.resize(526, 0);
+
+  figma.currentPage.children = [hero, icon, section, iconSet, divider, looseText, ghost];
+  return { hero, photo, icon, logo, variantA, variantB, divider };
+}
+
+// Streaming protocol helpers: assets arrive one per "asset" message, the
+// scan finishes with a single "scanDone" summary.
+function streamedAssets() {
+  return uiMessages.filter((m) => m.type === "asset").map((m) => m.asset);
+}
+function scanSummary() {
+  return uiMessages.find((m) => m.type === "scanDone");
 }
 
 async function testExport() {
   uiMessages = [];
   figma.currentPage.selection = [];
-  const { photo, icon, logo, variantA, variantB } = buildMockPage();
+  const { hero, photo, icon, logo, variantA, variantB } = buildMockPage();
 
   await figma.ui.onmessage({ type: "scan" });
 
-  const assetsMsg = uiMessages.find((m) => m.type === "assets");
-  if (!assetsMsg) throw new Error("scan never posted an assets message");
-  const assets = assetsMsg.assets;
+  const assets = streamedAssets();
+  const done = scanSummary();
+  if (!done) throw new Error("scan never posted a scanDone message");
 
   const byKind = { image: 0, svg: 0, icon: 0 };
   for (const a of assets) byKind[a.kind]++;
 
   console.log(
-    `  mock page scan -> ${assets.length} assets ` +
+    `  mock page scan -> ${assets.length} assets, ${done.skipped} skipped ` +
     `(image:${byKind.image} svg:${byKind.svg} icon:${byKind.icon})\n` +
     assets.map((a) => `      • ${a.name} [${a.kind}] ${a.width}×${a.height} .${a.ext}`).join("\n")
   );
 
-  if (assets.length !== 5) throw new Error(`expected 5 assets, got ${assets.length}`);
-  if (byKind.image !== 1 || byKind.icon !== 3 || byKind.svg !== 1)
+  if (assets.length !== 6) throw new Error(`expected 6 assets, got ${assets.length}`);
+  if (byKind.image !== 2 || byKind.icon !== 3 || byKind.svg !== 1)
     throw new Error("kind classification is wrong");
+  if (done.found !== 6) throw new Error("scanDone.found should be 6");
 
-  const img = assets.find((a) => a.kind === "image");
-  if (img.id !== photo.id) throw new Error("image unit should be the photo, not the hero section");
+  // The zero-area divider must fail its export and be counted, not vanish.
+  if (done.skipped !== 1) throw new Error("zero-area line should be counted as skipped");
+
+  // The hero's background image exports as the ORIGINAL bytes (JPEG here).
+  const bg = assets.find((a) => a.id === hero.id);
+  if (!bg) throw new Error("hero background image was not exported");
+  if (bg.ext !== "jpg" || bg.mime !== "image/jpeg")
+    throw new Error("background image should keep its original format, got ." + bg.ext);
+  if (!(bg.bytes[0] === 0xff && bg.bytes[1] === 0xd8)) throw new Error("background bytes are not the original JPEG");
+  if (!/ bg$/.test(bg.name)) throw new Error("background asset should be name-suffixed, got: " + bg.name);
+
+  const img = assets.find((a) => a.id === photo.id);
+  if (!img) throw new Error("photo unit missing — hero subtree was not descended into");
   if (img.ext !== "png" || img.mime !== "image/png") throw new Error("image should export as PNG");
   if (!(img.bytes[0] === 0x89 && img.bytes[1] === 0x50)) throw new Error("PNG bytes missing magic");
 
@@ -324,16 +365,18 @@ async function testExportScopeAndScale() {
   exportCalls.length = 0;
   const { hero, photo } = buildMockPage();
 
-  // Selection scope, overlapping roots (parent + child): photo must appear once.
+  // Selection scope, overlapping roots (parent + child): photo must appear
+  // exactly once; the hero contributes only its background image.
   figma.currentPage.selection = [hero, photo];
   await figma.ui.onmessage({ type: "scan", scope: "selection", scale: 3 });
 
-  let assetsMsg = uiMessages.find((m) => m.type === "assets");
-  if (!assetsMsg) throw new Error("selection scan never posted assets");
-  if (assetsMsg.assets.length !== 1 || assetsMsg.assets[0].id !== photo.id)
+  let assets = streamedAssets();
+  const ids = assets.map((a) => a.id).sort();
+  const want = [hero.id, photo.id].sort();
+  if (JSON.stringify(ids) !== JSON.stringify(want))
     throw new Error(
-      "selection scan should yield exactly the photo once, got " +
-        assetsMsg.assets.map((a) => a.name).join(", ")
+      "selection scan should yield hero bg + photo once each, got " +
+        assets.map((a) => a.name).join(", ")
     );
 
   // The 3x scale must reach exportAsync.
@@ -341,20 +384,48 @@ async function testExportScopeAndScale() {
   if (!pngCall || pngCall.opts.constraint.value !== 3)
     throw new Error("scale 3 was not passed through to exportAsync");
 
-  console.log("  selection scope -> 1 asset (deduped parent+child), PNG @3x OK");
+  console.log("  selection scope -> bg + photo (deduped parent+child), PNG @3x OK");
 
-  // Empty selection: friendly status + empty assets, no crash.
+  // Empty selection: friendly status + empty result, no crash.
   uiMessages = [];
   figma.currentPage.selection = [];
   await figma.ui.onmessage({ type: "scan", scope: "selection" });
-  assetsMsg = uiMessages.find((m) => m.type === "assets");
+  const done = scanSummary();
   const note = uiMessages.find(
     (m) => m.type === "status" && /nothing selected/i.test(m.text || "")
   );
-  if (!assetsMsg || assetsMsg.assets.length !== 0)
+  if (!done || done.found !== 0 || streamedAssets().length !== 0)
     throw new Error("empty selection should yield zero assets");
   if (!note) throw new Error("empty selection should explain itself in the status");
   console.log("  empty selection -> 0 assets + hint OK");
+  return true;
+}
+
+// --- Cancel: a running scan stops handing out exports and reports it ---------
+async function testCancelScan() {
+  uiMessages = [];
+  figma.currentPage.selection = [];
+  buildMockPage();
+
+  // Fire the scan and cancel before the first export starts (the cancel
+  // message lands while the scan awaits page.loadAsync).
+  const scanning = figma.ui.onmessage({ type: "scan" });
+  await figma.ui.onmessage({ type: "cancelScan" });
+  await scanning;
+
+  const done = scanSummary();
+  if (!done) throw new Error("cancelled scan never posted scanDone");
+  if (done.cancelled !== true) throw new Error("scanDone should say cancelled");
+  if (streamedAssets().length !== 0)
+    throw new Error("cancelled-before-export scan should stream no assets");
+
+  // The cancel flag must reset: the next scan completes normally.
+  uiMessages = [];
+  await figma.ui.onmessage({ type: "scan" });
+  const redo = scanSummary();
+  if (!redo || redo.cancelled || redo.found !== 6)
+    throw new Error("scan after cancel should run to completion");
+  console.log("  cancel mid-scan -> 0 assets + cancelled flag; next scan OK");
   return true;
 }
 
@@ -405,7 +476,7 @@ async function testBusyGuard() {
   // And once the import finished, a scan must work again.
   uiMessages = [];
   await figma.ui.onmessage({ type: "scan" });
-  if (!uiMessages.find((m) => m.type === "assets"))
+  if (!scanSummary())
     throw new Error("scan after import should succeed");
   console.log("  mid-import scan rejected with busy hint; next scan OK");
   return true;
@@ -573,6 +644,7 @@ let failed = 0;
 const offlineTests = [
   ["asset export (mock page)", testExport],
   ["asset export scope + scale", testExportScopeAndScale],
+  ["cancel a running scan", testCancelScan],
   ["busy guard (import vs scan)", testBusyGuard],
   ["settings + recents persistence", testSettingsFlow],
 ];

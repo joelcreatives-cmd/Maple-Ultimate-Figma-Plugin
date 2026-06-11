@@ -108,7 +108,9 @@ export interface ExportedAsset {
   id: string;
   name: string;
   kind: AssetKind;
-  ext: "png" | "svg";
+  /** png/svg for rendered exports; background-image originals keep their
+   *  real container format (jpg/gif/webp/png). */
+  ext: "png" | "svg" | "jpg" | "gif" | "webp";
   mime: string;
   width: number;
   height: number;

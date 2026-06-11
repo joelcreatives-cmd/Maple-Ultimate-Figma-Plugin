@@ -8,7 +8,7 @@
 // tools from interleaving, and persists settings + recent URLs.
 import type { CrawlResult, ExtractResult } from "./types";
 import { buildBatch, buildDocument, type BuildOpts } from "./importer";
-import { focusNode, scanAndExport } from "./exporter";
+import { cancelScan, focusNode, scanAndExport } from "./exporter";
 
 figma.showUI(__html__, { width: 440, height: 480, themeColors: true });
 
@@ -125,6 +125,12 @@ figma.ui.onmessage = async (msg: UiMessage) => {
     } finally {
       busy = false;
     }
+    return;
+  }
+
+  if (msg.type === "cancelScan") {
+    // Allowed while busy by design — it's how a running scan is stopped.
+    cancelScan();
     return;
   }
 

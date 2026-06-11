@@ -902,14 +902,26 @@
       }
 
       // ---------- export events ----------
+      // The primary button doubles as Cancel while a scan is running.
+      function setScanButton(mode) {
+        const b = $("xScan");
+        b.disabled = false;
+        b.textContent = mode === "cancel" ? "Cancel" : "Scan";
+      }
+
       $("xScan").onclick = () => {
+        if (scanning) {
+          parent.postMessage({ pluginMessage: { type: "cancelScan" } }, "*");
+          $("xScan").disabled = true; // debounce until scanDone lands
+          return;
+        }
         assets.forEach((a) => a.url && URL.revokeObjectURL(a.url));
         assets = [];
         scanning = true;
         $("xControls").style.display = "none";
         render();
         $("xStatus").textContent = "Scanning…";
-        $("xScan").disabled = true;
+        setScanButton("cancel");
         parent.postMessage(
           {
             pluginMessage: {
@@ -974,9 +986,33 @@
 
       function exportError(message) {
         scanning = false;
-        $("xScan").disabled = false;
+        setScanButton("scan");
         $("xStatus").textContent = "Scan failed: " + message;
         render();
+      }
+
+      // Assets stream in one message at a time; re-rendering the whole grid
+      // per asset is O(n²) DOM churn, so batch repaints on a short timer.
+      let renderTimer = null;
+      function scheduleRender() {
+        if (renderTimer) return;
+        renderTimer = setTimeout(() => {
+          renderTimer = null;
+          render();
+        }, 200);
+      }
+
+      function addStreamedAsset(a) {
+        const blob = new Blob([a.bytes], { type: a.mime });
+        assets.push({
+          ...a,
+          key: contentKey(a.bytes, a.ext),
+          url: URL.createObjectURL(blob),
+          selected: true,
+        });
+        if ($("xControls").style.display === "none")
+          $("xControls").style.display = "flex";
+        scheduleRender();
       }
 
       // ===================== settings + recents persistence =====================
@@ -1070,24 +1106,30 @@
           case "status":
             $("xStatus").textContent = msg.text;
             break;
-          case "assets":
+          case "asset":
+            // One message per exported asset (streamed while the scan runs).
+            addStreamedAsset(msg.asset);
+            break;
+          case "scanDone": {
             scanning = false;
-            $("xScan").disabled = false;
-            assets = msg.assets.map((a) => {
-              const blob = new Blob([a.bytes], { type: a.mime });
-              return {
-                ...a,
-                key: contentKey(a.bytes, a.ext),
-                url: URL.createObjectURL(blob),
-                selected: true,
-              };
-            });
+            setScanButton("scan");
+            if (renderTimer) {
+              clearTimeout(renderTimer);
+              renderTimer = null;
+            }
             $("xControls").style.display = assets.length ? "flex" : "none";
-            $("xStatus").textContent = assets.length
-              ? "Found " + assets.length + " assets."
-              : "No exportable assets found on this page.";
+            const bits = [];
+            bits.push(
+              assets.length
+                ? "Found " + assets.length + " assets."
+                : "No exportable assets found."
+            );
+            if (msg.skipped) bits.push(msg.skipped + " skipped");
+            if (msg.cancelled) bits.push("cancelled");
+            $("xStatus").textContent = bits.join(" · ");
             render();
             break;
+          }
           // --- settings + recents ---
           case "init":
             applySettings(msg.settings);
