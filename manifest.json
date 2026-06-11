@@ -1,0 +1,14 @@
+{
+  "name": "Maple Ultimate Figma Plugin",
+  "id": "maple-ultimate-figma-plugin",
+  "api": "1.0.0",
+  "main": "dist/code.js",
+  "ui": "src/ui.html",
+  "editorType": ["figma"],
+  "documentAccess": "dynamic-page",
+  "networkAccess": {
+    "allowedDomains": ["https://web-to-figma-backend.fly.dev"],
+    "devAllowedDomains": ["http://localhost:4100"],
+    "reasoning": "Web Import renders pages through the helper backend. Asset Export runs fully local — no data leaves Figma."
+  }
+}

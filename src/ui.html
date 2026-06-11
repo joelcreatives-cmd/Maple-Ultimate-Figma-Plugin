@@ -1,0 +1,1116 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      :root {
+        color-scheme: light dark;
+        --maple: #d2491e;
+        --maple-press: #b93f19;
+        --maple-tint: rgba(210, 73, 30, 0.12);
+      }
+      * { box-sizing: border-box; }
+      body {
+        font-family: Inter, -apple-system, system-ui, sans-serif;
+        margin: 0;
+        font-size: 12px;
+        color: var(--figma-color-text, #111);
+        background: var(--figma-color-bg, #fff);
+        display: flex;
+        flex-direction: column;
+        height: 100vh;
+        overflow: hidden;
+      }
+
+      /* --- top bar: brand + tabs ----------------------------------------- */
+      .app-head {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 14px;
+        border-bottom: 1px solid var(--figma-color-border, #e6e6e6);
+        flex: none;
+      }
+      .brand {
+        font-size: 13px;
+        font-weight: 700;
+        white-space: nowrap;
+      }
+      .brand .leaf { margin-right: 2px; }
+      .spacer { flex: 1; }
+      .tabs {
+        display: flex;
+        gap: 2px;
+        padding: 2px;
+        border-radius: 8px;
+        background: var(--figma-color-bg-secondary, #f0f0f0);
+      }
+      .tab {
+        border: none;
+        background: transparent;
+        color: var(--figma-color-text-secondary, #777);
+        font: inherit;
+        font-weight: 600;
+        padding: 5px 12px;
+        border-radius: 6px;
+        cursor: pointer;
+      }
+      .tab.on {
+        background: var(--figma-color-bg, #fff);
+        color: var(--maple);
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
+      }
+
+      /* --- panels ---------------------------------------------------------- */
+      .panel { flex: 1; min-height: 0; }
+      .panel[hidden] { display: none !important; }
+
+      /* --- Web Import panel ------------------------------------------------ */
+      #panel-import { padding: 14px 16px; overflow: auto; }
+      #panel-import p.sub { margin: 0 0 12px; opacity: 0.6; }
+      #panel-import label { display: block; font-weight: 600; margin: 10px 0 4px; }
+      #panel-import label.check {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        font-weight: 400;
+        margin: 12px 0 0;
+        cursor: pointer;
+        opacity: 0.85;
+      }
+      #panel-import label.check input { width: auto; }
+      #panel-import input,
+      #panel-import select {
+        width: 100%;
+        padding: 8px 10px;
+        border: 1px solid var(--figma-color-border, #d9d9d9);
+        border-radius: 6px;
+        background: var(--figma-color-bg-secondary, #f5f5f5);
+        color: inherit;
+        font-size: 12px;
+      }
+      #panel-import input:focus,
+      #panel-import select:focus { outline: 2px solid var(--maple); border-color: transparent; }
+      .btn-row { display: flex; gap: 8px; margin-top: 14px; }
+      .btn-row button {
+        flex: 1;
+        padding: 9px;
+        border: none;
+        border-radius: 6px;
+        font-weight: 600;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      #go { background: var(--maple); color: #fff; }
+      #go:hover { background: var(--maple-press); }
+      #go:disabled { opacity: 0.5; cursor: default; }
+      #closeBtn { background: var(--figma-color-bg-secondary, #eee); color: inherit; }
+      .status { margin-top: 12px; min-height: 16px; opacity: 0.75; }
+      .status.err { color: #e03e3e; opacity: 1; }
+      .progress {
+        margin-top: 10px;
+        height: 6px;
+        border-radius: 3px;
+        background: var(--figma-color-bg-secondary, #ececec);
+        overflow: hidden;
+      }
+      .progress[hidden] { display: none; }
+      .progress .bar {
+        height: 100%;
+        width: 0%;
+        background: var(--maple);
+        border-radius: 3px;
+        transition: width 0.2s ease;
+      }
+      .progress.indeterminate .bar {
+        width: 35%;
+        animation: maple-slide 1.1s ease-in-out infinite;
+      }
+      @keyframes maple-slide {
+        0% { margin-left: -35%; }
+        100% { margin-left: 100%; }
+      }
+
+      /* --- Asset Export panel ----------------------------------------------- */
+      #panel-export { display: flex; flex-direction: column; }
+      .x-head {
+        padding: 12px 14px;
+        border-bottom: 1px solid var(--figma-color-border, #e6e6e6);
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        flex: none;
+      }
+      .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+      #xControls { gap: 6px; }
+      #panel-export button {
+        font: inherit;
+        border: 1px solid var(--figma-color-border, #d9d9d9);
+        background: var(--figma-color-bg, #fff);
+        color: var(--figma-color-text, #1a1a1a);
+        border-radius: 6px;
+        padding: 6px 10px;
+        cursor: pointer;
+      }
+      #panel-export button:hover { background: var(--figma-color-bg-hover, #f5f5f5); }
+      #panel-export button.primary {
+        background: var(--maple);
+        border-color: transparent;
+        color: #fff;
+      }
+      #panel-export button.primary:hover { background: var(--maple-press); }
+      #panel-export button:disabled { opacity: 0.45; cursor: not-allowed; }
+      .filters { display: flex; gap: 6px; }
+      .chip {
+        padding: 4px 9px;
+        border-radius: 999px;
+        border: 1px solid var(--figma-color-border, #d9d9d9);
+        cursor: pointer;
+        user-select: none;
+      }
+      .chip.on {
+        background: var(--maple-tint);
+        border-color: var(--maple);
+        color: var(--maple);
+      }
+      .muted { color: var(--figma-color-text-secondary, #888); }
+      .opt {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        color: var(--figma-color-text-secondary, #777);
+      }
+      .opt select {
+        font: inherit;
+        padding: 4px 6px;
+        border: 1px solid var(--figma-color-border, #d9d9d9);
+        border-radius: 6px;
+        background: var(--figma-color-bg-secondary, #f5f5f5);
+        color: var(--figma-color-text, #111);
+      }
+      .x-main { flex: 1; overflow: auto; padding: 12px 14px; }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+        gap: 10px;
+      }
+      .card {
+        border: 1px solid var(--figma-color-border, #e6e6e6);
+        border-radius: 8px;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        position: relative;
+      }
+      .card.sel {
+        border-color: var(--maple);
+        box-shadow: 0 0 0 1px var(--maple);
+      }
+      .thumb {
+        height: 92px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background:
+          repeating-conic-gradient(
+            var(--figma-color-bg-secondary, #f3f3f3) 0% 25%,
+            var(--figma-color-bg, #fff) 0% 50%
+          )
+          0 / 16px 16px;
+        cursor: pointer;
+      }
+      .thumb img { max-width: 92%; max-height: 84px; object-fit: contain; }
+      .meta {
+        padding: 6px 8px;
+        border-top: 1px solid var(--figma-color-border, #efefef);
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+      }
+      .name {
+        flex: 1;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .badge {
+        font-size: 10px;
+        padding: 1px 5px;
+        border-radius: 4px;
+        background: var(--figma-color-bg-secondary, #f0f0f0);
+        color: var(--figma-color-text-secondary, #777);
+        text-transform: uppercase;
+      }
+      .badge.image { background: #ffe9d6; color: #b25a17; }
+      .badge.svg { background: #e2e9ff; color: #3a52c4; }
+      .badge.icon { background: #e2f7e6; color: #1f8a3b; }
+      /* card checkbox — deliberately NOT named .check: the import tab uses
+         label.check, and an unscoped absolute-position rule would rip those
+         option rows out of flow. */
+      .card-check {
+        position: absolute;
+        top: 6px;
+        left: 6px;
+        width: 18px;
+        height: 18px;
+      }
+      .x-foot {
+        padding: 10px 14px;
+        border-top: 1px solid var(--figma-color-border, #e6e6e6);
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex: none;
+      }
+      .empty {
+        text-align: center;
+        color: var(--figma-color-text-secondary, #888);
+        padding: 48px 16px;
+        line-height: 1.6;
+      }
+      .toggle {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        cursor: pointer;
+        user-select: none;
+        color: var(--figma-color-text-secondary, #777);
+      }
+      .toggle input { margin: 0; }
+      .count-badge {
+        position: absolute;
+        top: 6px;
+        right: 6px;
+        font-size: 10px;
+        font-weight: 600;
+        padding: 1px 6px;
+        border-radius: 999px;
+        background: var(--maple);
+        color: #fff;
+      }
+    </style>
+  </head>
+  <body>
+    <header class="app-head">
+      <div class="brand"><span class="leaf">🍁</span> Maple Ultimate</div>
+      <span class="spacer"></span>
+      <nav class="tabs">
+        <button id="tabImport" class="tab on">Web Import</button>
+        <button id="tabExport" class="tab">Asset Export</button>
+      </nav>
+    </header>
+
+    <!-- ================= Web Import ================= -->
+    <section id="panel-import" class="panel">
+      <p class="sub">Paste a URL — get pixel-perfect, editable layers.</p>
+
+      <label for="url">Website URL</label>
+      <input id="url" type="text" list="recentUrls" placeholder="https://example.com" />
+      <datalist id="recentUrls"></datalist>
+
+      <label for="viewport">Viewport</label>
+      <select id="viewport">
+        <option value="1440">Desktop — 1440px</option>
+        <option value="1280">Laptop — 1280px</option>
+        <option value="768">Tablet — 768px</option>
+        <option value="390">Mobile — 390px</option>
+      </select>
+
+      <label class="check">
+        <input type="checkbox" id="nest" checked />
+        Nest layers &amp; rebuild auto-layout (off = flat layers)
+      </label>
+
+      <label class="check">
+        <input type="checkbox" id="components" />
+        Detect repeated blocks as components (cards, nav items)
+      </label>
+
+      <label class="check">
+        <input type="checkbox" id="batch" />
+        Import every layout linked from this page
+      </label>
+
+      <div id="batchOpts" style="display: none">
+        <label for="limit">Max layouts</label>
+        <input id="limit" type="number" min="1" max="100" value="24" />
+      </div>
+
+      <div class="btn-row">
+        <button id="closeBtn">Close</button>
+        <button id="go">Import</button>
+      </div>
+
+      <div class="status" id="iStatus"></div>
+      <div class="progress" id="progress" hidden><div class="bar" id="bar"></div></div>
+    </section>
+
+    <!-- ================= Asset Export ================= -->
+    <section id="panel-export" class="panel" hidden>
+      <div class="x-head">
+        <div class="row">
+          <button id="xScan" class="primary">Scan</button>
+          <label class="opt">
+            Scope
+            <select id="xScope">
+              <option value="page">Current page</option>
+              <option value="selection">Selection</option>
+            </select>
+          </label>
+          <label class="opt">
+            PNG
+            <select id="xScale">
+              <option value="1">1×</option>
+              <option value="2" selected>2×</option>
+              <option value="3">3×</option>
+            </select>
+          </label>
+          <span class="spacer"></span>
+          <span id="xStatus" class="muted">Ready.</span>
+        </div>
+        <div class="row" id="xControls" style="display: none">
+          <div class="filters">
+            <span class="chip on" data-k="image">Images</span>
+            <span class="chip on" data-k="svg">SVGs</span>
+            <span class="chip on" data-k="icon">Icons</span>
+          </div>
+          <span class="spacer"></span>
+          <label class="toggle" title="Collapse byte-identical files into one">
+            <input type="checkbox" id="xMerge" checked />
+            Merge dupes
+          </label>
+          <button id="xAll">All</button>
+          <button id="xNone">None</button>
+        </div>
+      </div>
+
+      <main class="x-main">
+        <div id="xGrid" class="grid"></div>
+        <div id="xEmpty" class="empty">
+          Click <b>Scan</b> to find every image, SVG and icon on the page —
+          or set Scope to <b>Selection</b> to export just what you've selected.
+        </div>
+      </main>
+
+      <footer class="x-foot">
+        <span id="xCount" class="muted">0 selected</span>
+        <span class="spacer"></span>
+        <button id="xExport" class="primary" disabled>Export ZIP</button>
+      </footer>
+    </section>
+
+    <script>
+      const $ = (id) => document.getElementById(id);
+
+      // ===================== tabs + panel sizing =====================
+      // Per-tab panel sizes; the import panel grows when batch options are
+      // shown, and the export tab is wider so the filter row fits on one line.
+      const SIZES = {
+        import: () => ({ width: 440, height: $("batch").checked ? 540 : 480 }),
+        export: () => ({ width: 480, height: 640 }),
+      };
+      let currentTab = "import";
+
+      function resizeForTab() {
+        const s = SIZES[currentTab]();
+        parent.postMessage(
+          { pluginMessage: { type: "resize", width: s.width, height: s.height } },
+          "*"
+        );
+      }
+
+      function setTab(which) {
+        currentTab = which;
+        $("panel-import").hidden = which !== "import";
+        $("panel-export").hidden = which !== "export";
+        $("tabImport").classList.toggle("on", which === "import");
+        $("tabExport").classList.toggle("on", which === "export");
+        resizeForTab();
+        saveSettings(); // remember the last-used tab across sessions
+      }
+      $("tabImport").onclick = () => setTab("import");
+      $("tabExport").onclick = () => setTab("export");
+
+      // ===================== Web Import =====================
+      // Hosted backend — must match manifest.json `allowedDomains`. It's tried
+      // first, with the local backend (devAllowedDomains) as a fallback for
+      // development. Set to "" only for local-only use (won't work once published,
+      // since a published plugin can't reach localhost).
+      const REMOTE_BACKEND = "https://web-to-figma-backend.fly.dev";
+      // If the hosted backend enforces a shared key (API_KEY), put it here so the
+      // plugin sends it as the x-api-key header.
+      const API_KEY = "";
+      const BACKENDS = [REMOTE_BACKEND, "http://localhost:4100"].filter(Boolean);
+      const OFFLINE_HINT = REMOTE_BACKEND
+        ? "Backend unreachable. Check it's deployed and the URL/key are correct."
+        : "Backend offline. In the Web-To-Figma folder run:  ./start.sh install";
+
+      function authHeaders() {
+        const h = { "Content-Type": "application/json" };
+        if (API_KEY) h["x-api-key"] = API_KEY;
+        return h;
+      }
+
+      const iStatusEl = $("iStatus");
+      const goBtn = $("go");
+      const progressEl = $("progress");
+      const barEl = $("bar");
+      let runStarted = false; // once true, the load-time health check stays quiet
+      let watchdog = null; // re-enables the button if the sandbox never replies
+
+      function setStatus(text, isErr) {
+        iStatusEl.textContent = text;
+        iStatusEl.className = "status" + (isErr ? " err" : "");
+      }
+
+      // determinate=true → a fillable bar; false → an indeterminate sweep.
+      function showProgress(determinate) {
+        progressEl.hidden = false;
+        progressEl.classList.toggle("indeterminate", !determinate);
+        barEl.style.width = determinate ? "0%" : "";
+      }
+      function setProgress(done, total) {
+        const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+        barEl.style.width = Math.max(0, Math.min(100, pct)) + "%";
+      }
+      function hideProgress() {
+        progressEl.hidden = true;
+        progressEl.classList.remove("indeterminate");
+        barEl.style.width = "0%";
+      }
+
+      function finishRun() {
+        if (watchdog) {
+          clearTimeout(watchdog);
+          watchdog = null;
+        }
+        hideProgress();
+        goBtn.disabled = false;
+      }
+
+      // Resolve a reachable backend, with a few quick retries (covers the case
+      // where the server is mid-startup). Returns the base URL or null.
+      async function resolveBackend(attempts) {
+        attempts = attempts || 1;
+        for (let i = 0; i < attempts; i++) {
+          for (const base of BACKENDS) {
+            try {
+              const ctrl = new AbortController();
+              const t = setTimeout(() => ctrl.abort(), 1500);
+              const r = await fetch(base + "/health", { signal: ctrl.signal });
+              clearTimeout(t);
+              if (r.ok) return base;
+            } catch (_) {
+              /* try next host */
+            }
+          }
+          if (i < attempts - 1) await new Promise((r) => setTimeout(r, 700));
+        }
+        return null;
+      }
+
+      // Show whether the backend is reachable as soon as the panel opens.
+      async function refreshHealth() {
+        const base = await resolveBackend(1);
+        if (runStarted) return; // don't clobber an import that already started
+        if (base) setStatus("● Backend connected — ready to import.");
+        else setStatus(OFFLINE_HINT, true);
+      }
+
+      // (Re)arm the silence timeout that re-enables the button if the sandbox
+      // stops reporting progress (a hung build shouldn't lock the UI forever).
+      function armWatchdog() {
+        if (watchdog) clearTimeout(watchdog);
+        watchdog = setTimeout(() => {
+          watchdog = null;
+          setStatus("Still working… if nothing appears, reload the plugin.", true);
+          goBtn.disabled = false;
+        }, 120000);
+      }
+
+      // POST /crawl with stream:true and read NDJSON progress lines, updating the
+      // bar as each layout is imported. Falls back to a non-streamed read if the
+      // environment can't stream a response body. Returns the final CrawlResult.
+      async function crawlStreaming(server, body) {
+        const res = await fetch(server + "/crawl", {
+          method: "POST",
+          headers: authHeaders(),
+          body: JSON.stringify({ ...body, stream: true }),
+        });
+        if (!res.ok) {
+          const e = await res.json().catch(() => ({}));
+          throw new Error(e.error || "Server returned " + res.status);
+        }
+
+        let result = null;
+        const handleLine = (line) => {
+          const t = line.trim();
+          if (!t) return;
+          const evt = JSON.parse(t);
+          if (evt.type === "progress") {
+            showProgress(true);
+            setProgress(evt.done, evt.total);
+            setStatus("Importing " + evt.done + "/" + evt.total + " layouts…");
+          } else if (evt.type === "result") {
+            result = evt.result;
+          } else if (evt.type === "error") {
+            throw new Error(evt.error);
+          }
+        };
+
+        if (res.body && res.body.getReader) {
+          const reader = res.body.getReader();
+          const dec = new TextDecoder();
+          let buf = "";
+          for (;;) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            buf += dec.decode(value, { stream: true });
+            let nl;
+            while ((nl = buf.indexOf("\n")) >= 0) {
+              handleLine(buf.slice(0, nl));
+              buf = buf.slice(nl + 1);
+            }
+          }
+          if (buf) handleLine(buf);
+        } else {
+          // No streaming support — read it all, then process the lines.
+          (await res.text()).split("\n").forEach(handleLine);
+        }
+        return result;
+      }
+
+      async function runImport() {
+        if (goBtn.disabled) return; // ignore Enter/clicks while a run is in flight
+        const url = $("url").value.trim();
+        const batch = $("batch").checked;
+        const nest = $("nest").checked;
+        const components = $("components").checked && nest;
+        const width = parseInt($("viewport").value, 10) || 1440;
+        const limit = Math.max(1, Math.min(100, parseInt($("limit").value, 10) || 24));
+        if (!/^https?:\/\//i.test(url)) {
+          setStatus("Enter a valid http(s) URL.", true);
+          return;
+        }
+        runStarted = true;
+        goBtn.disabled = true;
+        setStatus("Connecting to backend…");
+        const server = await resolveBackend(3);
+        if (!server) {
+          setStatus(OFFLINE_HINT, true);
+          finishRun();
+          return;
+        }
+        try {
+          if (batch) {
+            setStatus("Scanning page for layouts…");
+            showProgress(false); // indeterminate until discovery returns a total
+            const data = await crawlStreaming(server, { url, followCategories: true, limit, width });
+            if (!data.pages || data.pages.length === 0) {
+              throw new Error("No layouts found linked from that page.");
+            }
+            armWatchdog();
+            setStatus("Building " + data.pages.length + " layouts…");
+            showProgress(true);
+            parent.postMessage(
+              { pluginMessage: { type: "importBatch", batch: data, nest, components } },
+              "*"
+            );
+          } else {
+            setStatus("Loading page in headless browser…");
+            showProgress(false); // single page — no per-item total to track
+            const res = await fetch(server + "/import", {
+              method: "POST",
+              headers: authHeaders(),
+              body: JSON.stringify({ url, width }),
+            });
+            if (!res.ok) {
+              const e = await res.json().catch(() => ({}));
+              throw new Error(e.error || "Server returned " + res.status);
+            }
+            const data = await res.json();
+            armWatchdog();
+            setStatus("Building " + data.nodes.length + " layers…");
+            parent.postMessage({ pluginMessage: { type: "import", data, nest, components } }, "*");
+          }
+        } catch (err) {
+          const message = err && err.message ? err.message : String(err);
+          setStatus(
+            /Failed to fetch|NetworkError|Load failed/i.test(message)
+              ? OFFLINE_HINT
+              : message,
+            true
+          );
+          finishRun();
+        }
+      }
+
+      // Reveal the "Max layouts" field only in batch mode, resizing the panel.
+      $("batch").addEventListener("change", () => {
+        $("batchOpts").style.display = $("batch").checked ? "block" : "none";
+        resizeForTab();
+      });
+
+      // Component detection requires nesting — disable it when nesting is off.
+      $("nest").addEventListener("change", () => {
+        const on = $("nest").checked;
+        $("components").disabled = !on;
+        if (!on) $("components").checked = false;
+        $("components").parentElement.style.opacity = on ? "" : "0.4";
+      });
+
+      goBtn.onclick = runImport;
+      $("closeBtn").onclick = () =>
+        parent.postMessage({ pluginMessage: { type: "close" } }, "*");
+      $("url").addEventListener("keydown", (e) => {
+        if (e.key === "Enter") runImport();
+      });
+
+      // ===================== Asset Export =====================
+      // ---------- zip (store / no compression, dependency-free) ----------
+      const CRC_TABLE = (() => {
+        const t = new Uint32Array(256);
+        for (let n = 0; n < 256; n++) {
+          let c = n;
+          for (let k = 0; k < 8; k++)
+            c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+          t[n] = c >>> 0;
+        }
+        return t;
+      })();
+      function crc32(buf) {
+        let crc = 0xffffffff;
+        for (let i = 0; i < buf.length; i++)
+          crc = CRC_TABLE[(crc ^ buf[i]) & 0xff] ^ (crc >>> 8);
+        return (crc ^ 0xffffffff) >>> 0;
+      }
+      function buildZip(files) {
+        const enc = new TextEncoder();
+        const parts = [];
+        const central = [];
+        let offset = 0;
+        for (const f of files) {
+          const nameBytes = enc.encode(f.name);
+          const crc = crc32(f.data);
+          const size = f.data.length;
+
+          const lh = new Uint8Array(30 + nameBytes.length);
+          const dv = new DataView(lh.buffer);
+          dv.setUint32(0, 0x04034b50, true);
+          dv.setUint16(4, 20, true);
+          dv.setUint16(6, 0x0800, true); // UTF-8 filename flag (bit 11)
+          dv.setUint16(8, 0, true); // method: store
+          dv.setUint16(10, 0, true); // mod time
+          dv.setUint16(12, 0x21, true); // mod date = 1980-01-01 (valid DOS date)
+          dv.setUint32(14, crc, true);
+          dv.setUint32(18, size, true);
+          dv.setUint32(22, size, true);
+          dv.setUint16(26, nameBytes.length, true);
+          dv.setUint16(28, 0, true);
+          lh.set(nameBytes, 30);
+          parts.push(lh, f.data);
+
+          const ch = new Uint8Array(46 + nameBytes.length);
+          const cv = new DataView(ch.buffer);
+          cv.setUint32(0, 0x02014b50, true);
+          cv.setUint16(4, 20, true);
+          cv.setUint16(6, 20, true);
+          cv.setUint16(8, 0x0800, true); // UTF-8 filename flag (bit 11)
+          cv.setUint16(14, 0x21, true); // mod date = 1980-01-01 (matches local)
+          cv.setUint32(16, crc, true);
+          cv.setUint32(20, size, true);
+          cv.setUint32(24, size, true);
+          cv.setUint16(28, nameBytes.length, true);
+          cv.setUint32(42, offset, true);
+          ch.set(nameBytes, 46);
+          central.push(ch);
+
+          offset += lh.length + size;
+        }
+        let centralSize = 0;
+        for (const c of central) centralSize += c.length;
+        const eocd = new Uint8Array(22);
+        const ev = new DataView(eocd.buffer);
+        ev.setUint32(0, 0x06054b50, true);
+        ev.setUint16(8, files.length, true);
+        ev.setUint16(10, files.length, true);
+        ev.setUint32(12, centralSize, true);
+        ev.setUint32(16, offset, true);
+
+        const all = parts.concat(central, [eocd]);
+        let total = 0;
+        for (const a of all) total += a.length;
+        const result = new Uint8Array(total);
+        let p = 0;
+        for (const a of all) {
+          result.set(a, p);
+          p += a.length;
+        }
+        return result;
+      }
+
+      // ---------- state + rendering ----------
+      let assets = []; // {id,name,kind,ext,mime,bytes,url,selected,key}
+      let scanning = false;
+      let mergeDupes = true;
+      const activeKinds = new Set(["image", "svg", "icon"]);
+
+      function sanitize(name) {
+        return (
+          name
+            .replace(/[\\/:*?"<>|]+/g, "_")
+            .replace(/\s+/g, "_")
+            .replace(/^_+|_+$/g, "") || "asset"
+        );
+      }
+
+      // Content fingerprint: two independent rolling hashes + length + ext.
+      // Two assets share a key only if their exported bytes are identical.
+      function contentKey(bytes, ext) {
+        let h1 = 0x811c9dc5; // FNV-1a
+        let h2 = 5381; // djb2
+        for (let i = 0; i < bytes.length; i++) {
+          const b = bytes[i];
+          h1 ^= b;
+          h1 = (h1 + ((h1 << 1) + (h1 << 4) + (h1 << 7) + (h1 << 8) + (h1 << 24))) >>> 0;
+          h2 = ((h2 << 5) + h2 + b) >>> 0;
+        }
+        return (
+          ext + ":" + bytes.length + ":" + h1.toString(36) + h2.toString(36)
+        );
+      }
+
+      function visibleAssets() {
+        return assets.filter((a) => activeKinds.has(a.kind));
+      }
+
+      // Group visible assets into export units. With merge on, byte-identical
+      // assets collapse to a single representative carrying its duplicates.
+      function groups() {
+        const list = visibleAssets();
+        if (!mergeDupes) return list.map((a) => ({ rep: a, dupes: [] }));
+        const map = new Map();
+        const order = [];
+        for (const a of list) {
+          const g = map.get(a.key);
+          if (g) g.dupes.push(a);
+          else {
+            const ng = { rep: a, dupes: [] };
+            map.set(a.key, ng);
+            order.push(ng);
+          }
+        }
+        return order;
+      }
+
+      function humanSize(n) {
+        if (n < 1024) return n + " B";
+        if (n < 1048576) return (n / 1024).toFixed(1) + " KB";
+        return (n / 1048576).toFixed(1) + " MB";
+      }
+
+      function refreshCount() {
+        const gs = groups();
+        const picked = gs.filter((g) => g.rep.selected);
+        const bytes = picked.reduce((n, g) => n + g.rep.bytes.length, 0);
+        const merged = gs.reduce((n, g) => n + g.dupes.length, 0);
+        $("xCount").textContent =
+          picked.length +
+          " selected" +
+          (picked.length ? " · " + humanSize(bytes) : "") +
+          (mergeDupes && merged ? " · " + merged + " dupes merged" : "");
+        $("xExport").disabled = picked.length === 0;
+      }
+
+      const CHIP_LABELS = { image: "Images", svg: "SVGs", icon: "Icons" };
+      function updateChips() {
+        document.querySelectorAll(".chip").forEach((chip) => {
+          const k = chip.dataset.k;
+          const n = assets.filter((a) => a.kind === k).length;
+          chip.textContent = CHIP_LABELS[k] + (n ? " · " + n : "");
+        });
+      }
+
+      function render() {
+        updateChips();
+        const grid = $("xGrid");
+        grid.innerHTML = "";
+        const gs = groups();
+        $("xEmpty").style.display = gs.length ? "none" : "block";
+        if (!gs.length) {
+          $("xEmpty").textContent = scanning
+            ? "Scanning…"
+            : assets.length
+              ? "No assets match the active filters."
+              : "No exportable assets found on this page.";
+        }
+        for (const g of gs) {
+          const a = g.rep;
+          const copies = 1 + g.dupes.length;
+          const card = document.createElement("div");
+          card.className = "card" + (a.selected ? " sel" : "");
+
+          const cb = document.createElement("input");
+          cb.type = "checkbox";
+          cb.className = "card-check";
+          cb.checked = a.selected;
+          cb.onchange = () => {
+            a.selected = cb.checked;
+            card.classList.toggle("sel", a.selected);
+            refreshCount();
+          };
+
+          const thumb = document.createElement("div");
+          thumb.className = "thumb";
+          const img = document.createElement("img");
+          img.src = a.url;
+          thumb.appendChild(img);
+          thumb.title = "Click to reveal in canvas";
+          thumb.onclick = () =>
+            parent.postMessage(
+              { pluginMessage: { type: "focus", id: a.id } },
+              "*"
+            );
+
+          if (copies > 1) {
+            const cnt = document.createElement("span");
+            cnt.className = "count-badge";
+            cnt.textContent = "×" + copies;
+            cnt.title = copies + " identical copies — exported once";
+            card.appendChild(cnt);
+          }
+
+          const meta = document.createElement("div");
+          meta.className = "meta";
+          const nm = document.createElement("span");
+          nm.className = "name";
+          nm.textContent = a.name;
+          nm.title = a.name + " — " + a.width + "×" + a.height;
+          const badge = document.createElement("span");
+          badge.className = "badge " + a.kind;
+          badge.textContent = a.kind;
+          meta.appendChild(nm);
+          meta.appendChild(badge);
+
+          card.appendChild(cb);
+          card.appendChild(thumb);
+          card.appendChild(meta);
+          grid.appendChild(card);
+        }
+        refreshCount();
+      }
+
+      // ---------- export events ----------
+      $("xScan").onclick = () => {
+        assets.forEach((a) => a.url && URL.revokeObjectURL(a.url));
+        assets = [];
+        scanning = true;
+        $("xControls").style.display = "none";
+        render();
+        $("xStatus").textContent = "Scanning…";
+        $("xScan").disabled = true;
+        parent.postMessage(
+          {
+            pluginMessage: {
+              type: "scan",
+              scope: $("xScope").value,
+              scale: parseInt($("xScale").value, 10) || 2,
+            },
+          },
+          "*"
+        );
+      };
+
+      $("xAll").onclick = () => {
+        groups().forEach((g) => (g.rep.selected = true));
+        render();
+      };
+      $("xNone").onclick = () => {
+        groups().forEach((g) => (g.rep.selected = false));
+        render();
+      };
+
+      $("xMerge").onchange = (e) => {
+        mergeDupes = e.target.checked;
+        render();
+      };
+
+      document.querySelectorAll(".chip").forEach((chip) => {
+        chip.onclick = () => {
+          const k = chip.dataset.k;
+          if (activeKinds.has(k)) activeKinds.delete(k);
+          else activeKinds.add(k);
+          chip.classList.toggle("on", activeKinds.has(k));
+          render();
+        };
+      });
+
+      $("xExport").onclick = () => {
+        const sel = groups()
+          .filter((g) => g.rep.selected)
+          .map((g) => g.rep);
+        if (!sel.length) return;
+        const folder = { image: "images", svg: "svgs", icon: "icons" };
+        const used = {};
+        const files = sel.map((a) => {
+          let base = folder[a.kind] + "/" + sanitize(a.name);
+          let name = base + "." + a.ext;
+          let n = 2;
+          while (used[name]) name = base + "_" + n++ + "." + a.ext;
+          used[name] = true;
+          return { name, data: a.bytes };
+        });
+        const zip = buildZip(files);
+        const blob = new Blob([zip], { type: "application/zip" });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = "assets.zip";
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        $("xStatus").textContent = "Exported " + files.length + " files.";
+      };
+
+      function exportError(message) {
+        scanning = false;
+        $("xScan").disabled = false;
+        $("xStatus").textContent = "Scan failed: " + message;
+        render();
+      }
+
+      // ===================== settings + recents persistence =====================
+      // Saved through the sandbox into figma.clientStorage; restored via the
+      // "init" message that answers the uiReady handshake below.
+      const SETTING_IDS = ["viewport", "nest", "components", "batch", "limit", "xMerge", "xScope", "xScale"];
+
+      function currentSettings() {
+        return {
+          tab: currentTab,
+          viewport: $("viewport").value,
+          nest: $("nest").checked,
+          components: $("components").checked,
+          batch: $("batch").checked,
+          limit: $("limit").value,
+          merge: $("xMerge").checked,
+          scope: $("xScope").value,
+          scale: $("xScale").value,
+        };
+      }
+
+      function saveSettings() {
+        parent.postMessage(
+          { pluginMessage: { type: "saveSettings", settings: currentSettings() } },
+          "*"
+        );
+      }
+
+      // Only accept stored values that are still valid options.
+      function setSelect(el, v) {
+        const s = String(v);
+        for (const o of el.options) {
+          if (o.value === s) {
+            el.value = s;
+            return;
+          }
+        }
+      }
+
+      function applySettings(s) {
+        if (!s || typeof s !== "object") return;
+        if (s.viewport) setSelect($("viewport"), s.viewport);
+        if (typeof s.nest === "boolean") $("nest").checked = s.nest;
+        if (typeof s.components === "boolean") $("components").checked = s.components;
+        if (typeof s.batch === "boolean") $("batch").checked = s.batch;
+        if (s.limit && /^\d+$/.test(String(s.limit))) $("limit").value = s.limit;
+        if (typeof s.merge === "boolean") {
+          $("xMerge").checked = s.merge;
+          mergeDupes = s.merge;
+        }
+        if (s.scope) setSelect($("xScope"), s.scope);
+        if (s.scale) setSelect($("xScale"), s.scale);
+        // Reflect dependent UI state (batch options, components-needs-nesting).
+        $("batchOpts").style.display = $("batch").checked ? "block" : "none";
+        const nestOn = $("nest").checked;
+        $("components").disabled = !nestOn;
+        $("components").parentElement.style.opacity = nestOn ? "" : "0.4";
+        setTab(s.tab === "export" ? "export" : "import");
+      }
+
+      function setRecents(list) {
+        const dl = $("recentUrls");
+        dl.innerHTML = "";
+        for (const u of list || []) {
+          const o = document.createElement("option");
+          o.value = u;
+          dl.appendChild(o);
+        }
+      }
+
+      SETTING_IDS.forEach((id) => $(id).addEventListener("change", saveSettings));
+
+      // ===================== messages from the plugin =====================
+      onmessage = (event) => {
+        const msg = event.data.pluginMessage;
+        if (!msg) return;
+        switch (msg.type) {
+          // --- Web Import ---
+          case "progress":
+            armWatchdog(); // build is alive — keep the silence timeout at bay
+            showProgress(true);
+            setProgress(msg.done, msg.total);
+            setStatus("Building " + msg.done + "/" + msg.total + " layouts…");
+            break;
+          case "done":
+            setProgress(1, 1);
+            setStatus("Done ✓ Imported into your canvas.");
+            finishRun();
+            break;
+          // --- Asset Export ---
+          case "status":
+            $("xStatus").textContent = msg.text;
+            break;
+          case "assets":
+            scanning = false;
+            $("xScan").disabled = false;
+            assets = msg.assets.map((a) => {
+              const blob = new Blob([a.bytes], { type: a.mime });
+              return {
+                ...a,
+                key: contentKey(a.bytes, a.ext),
+                url: URL.createObjectURL(blob),
+                selected: true,
+              };
+            });
+            $("xControls").style.display = assets.length ? "flex" : "none";
+            $("xStatus").textContent = assets.length
+              ? "Found " + assets.length + " assets."
+              : "No exportable assets found on this page.";
+            render();
+            break;
+          // --- settings + recents ---
+          case "init":
+            applySettings(msg.settings);
+            setRecents(msg.recents);
+            break;
+          case "recents":
+            setRecents(msg.recents);
+            break;
+          // --- either (scope says which tab) ---
+          case "error":
+            if (msg.scope === "export") exportError(msg.message);
+            else {
+              setStatus(msg.message, true);
+              finishRun();
+            }
+            break;
+        }
+      };
+
+      // Handshake: ask the sandbox for saved settings + recent URLs (it answers
+      // with "init"), then surface backend status the moment the panel opens.
+      parent.postMessage({ pluginMessage: { type: "uiReady" } }, "*");
+      refreshHealth();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,17 @@
+{
+  "name": "maple-ultimate-figma-plugin",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Maple Ultimate — import any website as editable Figma layers, and export every image, SVG and icon from a page as a ZIP",
+  "scripts": {
+    "build": "esbuild src/code.ts --bundle --target=es2017 --outfile=dist/code.js",
+    "watch": "esbuild src/code.ts --bundle --target=es2017 --outfile=dist/code.js --watch",
+    "typecheck": "tsc --noEmit",
+    "test": "node test/harness.mjs"
+  },
+  "devDependencies": {
+    "@figma/plugin-typings": "^1.128.0",
+    "esbuild": "^0.28.0",
+    "typescript": "^6.0.3"
+  }
+}
